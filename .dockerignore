@@ -6,6 +6,7 @@
 **/node_modules
 **/dist
 **/coverage
+backend/uploads
 .git
 .github
 .claude

@@ -14,7 +14,9 @@ vi.mock('@/lib/workspace', () => ({
   resetWorkspaceCache: vi.fn(),
 }))
 vi.mock('@/lib/axios', () => ({
-  default: { get: vi.fn(() => Promise.resolve({ data: { featureFlags: [] } })) },
+  default: {
+    get: vi.fn(() => Promise.resolve({ data: { featureFlags: [] } })),
+  },
 }))
 
 import { CommandPaletteLauncher } from './CommandPaletteLauncher'
@@ -27,6 +29,9 @@ const renderLauncher = () =>
     </MemoryRouter>
   )
 const searchBox = () => screen.queryByPlaceholderText(/suchen|search/i)
+// The first open imports the palette and its dependencies on demand.
+const waitForSearchBox = () =>
+  screen.findByPlaceholderText(/suchen|search/i, {}, { timeout: 4000 })
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -36,7 +41,7 @@ describe('CommandPaletteLauncher', () => {
     renderLauncher()
     expect(searchBox()).toBeNull()
     fireEvent.keyDown(document, { key: 'k', ctrlKey: true })
-    expect(await screen.findByPlaceholderText(/suchen|search/i)).toBeInTheDocument()
+    expect(await waitForSearchBox()).toBeInTheDocument()
     fireEvent.keyDown(document, { key: 'k', ctrlKey: true })
     expect(searchBox()).toBeNull()
   })
@@ -44,6 +49,6 @@ describe('CommandPaletteLauncher', () => {
   it('loads and opens the palette via openCommandPalette', async () => {
     renderLauncher()
     act(() => openCommandPalette())
-    expect(await screen.findByPlaceholderText(/suchen|search/i)).toBeInTheDocument()
+    expect(await waitForSearchBox()).toBeInTheDocument()
   })
 })

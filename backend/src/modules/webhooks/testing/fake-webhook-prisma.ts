@@ -16,6 +16,9 @@ function isPlainObject(value: unknown): value is Record<string, any> {
 }
 
 function same(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((value, i) => same(value, b[i]))
+  }
   if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime()
   return a === b
 }

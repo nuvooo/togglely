@@ -94,8 +94,8 @@ A complete, self-hosted Feature Toggle Management Platform. Manage feature flags
 
 ### Prerequisites
 
-- Docker 20.10+
-- Docker Compose 2.0+
+- Docker Engine 28+ with Docker Compose 2.20.2+ (for health check start intervals)
+- OpenSSL for the example below, or another secure random secret generator
 
 ### Installation
 
@@ -109,7 +109,8 @@ cd togglely
 2. **Create a `.env` with a JWT secret** (required, min. 32 chars)
 
 ```bash
-echo "JWT_SECRET=$(openssl rand -hex 32)" > .env
+# In a fresh checkout only. Keep an existing JWT_SECRET across restarts.
+(umask 077; set -C; echo "JWT_SECRET=$(openssl rand -hex 32)" > .env)
 ```
 
 3. **Start Docker Containers**
@@ -126,59 +127,35 @@ docker compose up -d --build
 
 On first start the app opens a setup page where you create the first account and organization.
 
+All published ports default to loopback. For LAN access set `FRONTEND_BIND_ADDRESS`
+to the host's LAN IPv4 address in `.env`, then recreate the frontend. Before
+exposing a fresh instance, generate a separate `SETUP_TOKEN` with `openssl rand -hex 32`,
+set `FRONTEND_URL` and `CORS_ORIGINS` to the exact browser origin and use HTTPS
+through a reverse proxy. Keep MongoDB and Redis private. See [SECURITY.md](SECURITY.md).
+
 ## 📁 Project Structure
 
 ```
 togglely/
-├── backend/           # Node.js/Express Backend API
-│   ├── src/
-│   │   ├── controllers/   # API Controllers
-│   │   ├── middleware/    # Express Middleware
-│   │   ├── routes/        # API Routes
-│   │   ├── services/      # Business Logic
-│   │   └── utils/         # Utilities
+├── backend/           # NestJS API
+│   ├── src/modules/   # Feature modules, controllers, services and tests
+│   ├── src/shared/    # Shared infrastructure and startup migrations
 │   └── prisma/            # Database Schema
 ├── frontend/          # React/TypeScript Frontend
 │   └── src/
 │       ├── components/    # React Components
 │       ├── pages/         # Page Components
 │       └── store/         # Zustand Stores
-├── sdk/               # Official SDKs
-│   └── javascript/    # JS/TS SDK
+├── docs/              # API and architecture notes
 └── docker-compose.yml # Docker Compose Configuration
 ```
 
 ## 🔧 Development
 
-### Backend
-
-```bash
-cd backend
-npm install
-npm run dev
-```
-
-Environment variables:
-- `DATABASE_URL` - MongoDB connection URL
-- `REDIS_URL` - Redis connection URL
-- `JWT_SECRET` - Secret key for JWT
-- `PORT` - API port (default: 4000)
-
-### Frontend
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-### Database Migrations
-
-```bash
-cd backend
-npx prisma migrate dev
-npx prisma db seed
-```
+Follow [the contributor setup](CONTRIBUTING.md#development-setup) to run NestJS and
+Vite against the local MongoDB replica set and Redis. The backend uses Prisma
+`db push` for MongoDB schema synchronization. The Docker entrypoint runs it
+before startup unless `SKIP_DB_PUSH=true`. Back up existing data before upgrades.
 
 ## 🤖 AI Agents (MCP)
 
@@ -197,14 +174,14 @@ claude mcp add --transport http togglely https://<your-togglely-host>/api/mcp \
 
 ### Tools
 
-| Tool | What it does |
-|------|--------------|
-| `get_project` | Project, environments (incl. whether the key may toggle them), brands |
-| `list_flags` / `get_flag` | Flags with their state per environment and brand override |
-| `create_flag` | New flag (Boolean, String, Number, JSON) — starts off in every environment |
-| `update_flag` | Change name or description |
-| `set_flag_state` | Turn on/off or set the value — only in environments allowed for the key |
-| `delete_flag` | Two steps (dry run, then `confirm`) — only if the flag has the same state everywhere and no targeting rules or running experiments |
+| Tool                      | What it does                                                                                                                       |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `get_project`             | Project, environments (incl. whether the key may toggle them), brands                                                              |
+| `list_flags` / `get_flag` | Flags with their state per environment and brand override                                                                          |
+| `create_flag`             | New flag (Boolean, String, Number, JSON) — starts off in every environment                                                         |
+| `update_flag`             | Change name or description                                                                                                         |
+| `set_flag_state`          | Turn on/off or set the value — only in environments allowed for the key                                                            |
+| `delete_flag`             | Two steps (dry run, then `confirm`) — only if the flag has the same state everywhere and no targeting rules or running experiments |
 
 ### Security model
 
@@ -219,85 +196,59 @@ Details: [Connecting AI agents (MCP)](docs/API.md#ki-agenten-anbinden-mcp).
 
 ### Authentication
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/auth/register` | Register user |
-| POST | `/api/auth/login` | Login |
-| GET | `/api/auth/me` | Current user |
+| Method | Endpoint             | Description   |
+| ------ | -------------------- | ------------- |
+| POST   | `/api/auth/register` | Register user |
+| POST   | `/api/auth/login`    | Login         |
+| GET    | `/api/auth/me`       | Current user  |
 
 ### Organizations
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/organizations` | List organizations |
-| POST | `/api/organizations` | Create organization |
-| GET | `/api/organizations/:id` | Organization details |
-| GET | `/api/organizations/:id/members` | List members |
+| Method | Endpoint                         | Description          |
+| ------ | -------------------------------- | -------------------- |
+| GET    | `/api/organizations`             | List organizations   |
+| POST   | `/api/organizations`             | Create organization  |
+| GET    | `/api/organizations/:id`         | Organization details |
+| GET    | `/api/organizations/:id/members` | List members         |
 
 ### Projects
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/projects/organization/:orgId` | List projects |
-| POST | `/api/projects/organization/:orgId` | Create project |
-| GET | `/api/projects/:id` | Project details |
+| Method | Endpoint                            | Description     |
+| ------ | ----------------------------------- | --------------- |
+| GET    | `/api/projects/organization/:orgId` | List projects   |
+| POST   | `/api/projects/organization/:orgId` | Create project  |
+| GET    | `/api/projects/:id`                 | Project details |
 
 ### Feature Toggles
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/feature-flags/project/:projectId` | List flags |
-| POST | `/api/feature-flags/project/:projectId` | Create flag |
-| POST | `/api/feature-flags/:id/toggle` | Toggle flag |
-| PATCH | `/api/feature-flags/:id/value` | Change value |
+| Method | Endpoint                                               | Description              |
+| ------ | ------------------------------------------------------ | ------------------------ |
+| GET    | `/api/feature-flags/project/:projectId`                | List flags               |
+| POST   | `/api/feature-flags/project/:projectId`                | Create flag              |
+| POST   | `/api/feature-flags/:id/toggle`                        | Toggle flag              |
+| PATCH  | `/api/feature-flags/:flagId/environments/:envId/value` | Change environment value |
+
+Webhook edits return HTTP `409 Conflict` if the stored scope or enabled state
+changes during the update. Reload the webhook and review its scope before retrying.
 
 ### SDK Endpoints (for client applications)
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/sdk/toggles/:environmentKey` | All toggles |
-| GET | `/sdk/toggles/:environmentKey/:toggleKey` | Single toggle |
-| POST | `/sdk/evaluate/:environmentKey/:toggleKey` | Evaluate with context |
+| Method | Endpoint                                          | Description        |
+| ------ | ------------------------------------------------- | ------------------ |
+| GET    | `/sdk/flags/:projectKey/:environmentKey`          | All flags          |
+| GET    | `/sdk/flags/:projectKey/:environmentKey/:flagKey` | Single flag        |
+| GET    | `/sdk/stream/:projectKey/:environmentKey`         | Live changes (SSE) |
 
 ## 💻 SDK Integration
 
-### JavaScript/TypeScript
+See [togglely-sdk](https://github.com/nuvooo/togglely-sdk) for installation and
+framework examples. Use a client key in browser code. Keep server keys private.
+For a local API check, export `TOGGLELY_API_KEY` and substitute your project
+and environment keys:
 
 ```bash
-npm install @togglely/sdk
-```
-
-```typescript
-import { TogglelyClient } from '@togglely/sdk';
-
-const client = new TogglelyClient({
-  apiKey: 'your-api-key',
-  environment: 'production',
-  baseUrl: 'https://your-togglely-instance.com'
-});
-
-// Check boolean toggle
-const isEnabled = await client.isEnabled('new-feature');
-if (isEnabled) {
-  // Show new functionality
-}
-
-// Get string value
-const message = await client.getString('welcome-message', 'Welcome!');
-
-// Get number value
-const limit = await client.getNumber('max-items', 10);
-
-// Get JSON configuration
-const config = await client.getJSON('app-config', {});
-
-// With context (for targeting)
-client.setContext({
-  userId: '123',
-  email: 'user@example.com',
-  country: 'DE'
-});
-const isEnabledForUser = await client.isEnabled('beta-feature');
+curl --fail -H "X-API-Key: ${TOGGLELY_API_KEY}" \
+  http://localhost:4000/sdk/flags/my-project/development
 ```
 
 ## 🏗️ Architecture
@@ -330,41 +281,32 @@ Users
 
 ## 📝 Environment Variables
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `DATABASE_URL` | MongoDB URL | - |
-| `REDIS_URL` | Redis URL | - |
-| `JWT_SECRET` | JWT Secret | - |
-| `PORT` | API Port | 4000 |
-| `NODE_ENV` | Environment | development |
+| Variable       | Description | Default     |
+| -------------- | ----------- | ----------- |
+| `DATABASE_URL` | MongoDB URL | -           |
+| `REDIS_URL`    | Redis URL   | -           |
+| `JWT_SECRET`   | JWT Secret  | -           |
+| `PORT`         | API Port    | 4000        |
+| `NODE_ENV`     | Environment | development |
 
 ## 🧪 Testing
 
 ```bash
-# Backend Tests
-cd backend
-npm test
-
-# Frontend Tests
-cd frontend
-npm test
+npm --prefix backend test
+npm --prefix frontend test
 ```
 
 ## 📦 Deployment
 
 ### Docker Production
 
-```bash
-# Build
-docker-compose -f docker-compose.yml build
-
-# Start
-docker-compose -f docker-compose.yml up -d
-```
+The quick start targets a single local host. For Coolify see
+[docker-compose.coolify.yml](docker-compose.coolify.yml). Configure TLS, private
+database networking, secrets and backups before allowing traffic.
 
 ### Manual Deployment
 
-1. Install MongoDB and Redis
+1. Install MongoDB as a replica set and install Redis
 2. Install Node.js 22+
 3. Build and start backend
 4. Build and serve frontend
@@ -375,7 +317,7 @@ Without SMTP, users cannot receive reset mails. Two alternatives:
 
 - **Organization owners** can create a one-time reset link for a member
   (`POST /api/organizations/:id/members/:userId/password-reset-link`).
-  This only works if the owner owns *every* organization the user belongs to
+  This only works if the owner owns _every_ organization the user belongs to
   and the user is not an owner of any organization (owners may still reset
   their own account); otherwise the server administrator has to do it.
 - **Server administrators** can create a reset link on the server:
@@ -398,13 +340,8 @@ operator).
 
 ## 🤝 Contributing
 
-Contributions are welcome! Please follow these steps:
-
-1. Create a fork
-2. Feature Branch: `git checkout -b feature/AmazingFeature`
-3. Commit changes: `git commit -m 'Add some AmazingFeature'`
-4. Push branch: `git push origin feature/AmazingFeature`
-5. Create a Pull Request
+See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, tests and pull requests.
+For confidential reports, follow [SECURITY.md](SECURITY.md).
 
 ## 📄 License
 

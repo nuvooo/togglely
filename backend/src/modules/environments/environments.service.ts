@@ -72,13 +72,10 @@ export class EnvironmentsService {
   }
 
   async delete(envId: string) {
-    // Delete all flag environments for this environment first (cascading delete for MongoDB)
-    await this.prisma.flagEnvironment.deleteMany({
-      where: { environmentId: envId },
-    })
-    await removeFromRuleScopes(this.prisma, 'environment', envId)
-    const environment = await this.prisma.environment.delete({
-      where: { id: envId },
+    const environment = await this.prisma.$transaction(async (tx) => {
+      await tx.flagEnvironment.deleteMany({ where: { environmentId: envId } })
+      await removeFromRuleScopes(tx, 'environment', envId)
+      return tx.environment.delete({ where: { id: envId } })
     })
 
     // Awaited (never throws): the version increment must happen before the
@@ -143,7 +140,11 @@ export class EnvironmentsService {
       const emptied = remaining.length === 0
       // Conditional: skipped if the scope was changed meanwhile
       const { count } = await this.prisma.webhook.updateMany({
-        where: { id: webhook.id, environmentIds: { has: environment.id } },
+        where: {
+          id: webhook.id,
+          enabled: webhook.enabled,
+          environmentIds: { equals: webhook.environmentIds },
+        },
         data: emptied
           ? { environmentIds: { set: [] }, enabled: false }
           : { environmentIds: { set: remaining } },

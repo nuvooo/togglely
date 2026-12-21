@@ -27,7 +27,9 @@ function createService() {
     auditLog: {
       create: jest.fn().mockResolvedValue({}),
     },
-    $transaction: jest.fn(async (ops: any[]) => Promise.all(ops)),
+    $transaction: jest.fn(async (ops) =>
+      typeof ops === 'function' ? ops(prisma) : Promise.all(ops)
+    ),
   } as any
   const auditLogs = { create: jest.fn().mockResolvedValue({}) } as any
 
@@ -356,6 +358,21 @@ describe('EnvironmentsService change events', () => {
     await expect(service.delete('env-1')).resolves.toBeUndefined()
   })
 
+  it('does not publish or clean up webhooks when the transaction fails to commit', async () => {
+    const { service, prisma, changes } = createService()
+    prisma.environment.delete.mockResolvedValue(env)
+    prisma.$transaction.mockImplementationOnce(
+      async (run: (tx: unknown) => Promise<unknown>) => {
+        await run(prisma)
+        throw new Error('conflict')
+      }
+    )
+
+    await expect(service.delete('env-1')).rejects.toThrow('conflict')
+    expect(changes.recordChange).not.toHaveBeenCalled()
+    expect(prisma.webhook.findMany).not.toHaveBeenCalled()
+  })
+
   describe('delete: webhook scopes', () => {
     const scoped = [
       {
@@ -387,7 +404,11 @@ describe('EnvironmentsService change events', () => {
         })
       )
       expect(prisma.webhook.updateMany).toHaveBeenCalledWith({
-        where: { id: 'hook-multi', environmentIds: { has: 'env-1' } },
+        where: {
+          id: 'hook-multi',
+          enabled: true,
+          environmentIds: { equals: ['env-1', 'env-2'] },
+        },
         data: { environmentIds: { set: ['env-2'] } },
       })
     })
@@ -400,7 +421,11 @@ describe('EnvironmentsService change events', () => {
       await service.delete('env-1')
 
       expect(prisma.webhook.updateMany).toHaveBeenCalledWith({
-        where: { id: 'hook-only', environmentIds: { has: 'env-1' } },
+        where: {
+          id: 'hook-only',
+          enabled: true,
+          environmentIds: { equals: ['env-1'] },
+        },
         data: { environmentIds: { set: [] }, enabled: false },
       })
       expect(prisma.auditLog.create).toHaveBeenCalledTimes(1)

@@ -3,6 +3,11 @@ coverage/
 dist/
 .nyc_output/
 .env
+.env.*
+!.env.example
+!.env.staging.example
+backend/uploads/
+*.log
 .claude/settings.local.json
 .superpowers/
 .gstack/

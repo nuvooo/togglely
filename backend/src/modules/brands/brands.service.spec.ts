@@ -533,6 +533,20 @@ describe('BrandsService change events', () => {
     expect(changes.recordChange).not.toHaveBeenCalled()
   })
 
+  it('does not publish brand changes when the transaction fails to commit', async () => {
+    const { service, prisma, changes } = createService()
+    prisma.brand.delete.mockResolvedValue(mockBrand)
+    prisma.$transaction.mockImplementationOnce(
+      async (run: (tx: unknown) => Promise<unknown>) => {
+        await run(prisma)
+        throw new Error('conflict')
+      }
+    )
+
+    await expect(service.delete('brand-1')).rejects.toThrow('conflict')
+    expect(changes.recordChange).not.toHaveBeenCalled()
+  })
+
   it('delete records brand_changed for all environments', async () => {
     const { service, prisma, changes } = createService()
     prisma.flagEnvironment.deleteMany.mockResolvedValue({ count: 0 })

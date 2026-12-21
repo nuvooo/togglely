@@ -44,14 +44,12 @@ function setup(role: string | null = 'ADMIN') {
   })
   prisma.configVersion.findFirst.mockResolvedValue({ version: 4 })
 
-  const send = jest
-    .fn()
-    .mockResolvedValue({
-      ok: true,
-      responseCode: 200,
-      responseBody: 'ok',
-      durationMs: 3,
-    })
+  const send = jest.fn().mockResolvedValue({
+    ok: true,
+    responseCode: 200,
+    responseBody: 'ok',
+    durationMs: 3,
+  })
   const auditLogs = { create: jest.fn().mockResolvedValue({}) }
   const lookup = jest
     .fn()
@@ -67,7 +65,7 @@ function setup(role: string | null = 'ADMIN') {
     service,
     new AccessService(prisma as any)
   )
-  return { prisma, send, auditLogs, lookup, controller }
+  return { prisma, send, auditLogs, lookup, controller, service }
 }
 
 async function createWebhook(
@@ -389,6 +387,27 @@ describe('WebhooksController', () => {
         req
       )
     ).rejects.toThrow(BadRequestException)
+  })
+
+  it('rejects a stale enable after removal of the last scoped environment', async () => {
+    const { controller, prisma, service, auditLogs } = setup()
+    const { webhook } = await createWebhook(controller, {
+      environmentIds: [ENV_ID],
+      enabled: false,
+    })
+    const before = await service.findInProject(PROJECT_ID, webhook.id)
+    prisma.webhook.rows[0].environmentIds = []
+    auditLogs.create.mockClear()
+
+    await expect(
+      service.update(
+        before,
+        { userId: USER_ID, organizationId: ORG_ID },
+        { enabled: true }
+      )
+    ).rejects.toThrow(ConflictException)
+    expect(prisma.webhook.rows[0].enabled).toBe(false)
+    expect(auditLogs.create).not.toHaveBeenCalled()
   })
 
   it('resets the failure streak when a webhook is re-enabled', async () => {

@@ -130,10 +130,11 @@ export class BrandsService {
   }
 
   async delete(brandId: string) {
-    // Delete all flag environments for this brand first (cascading delete for MongoDB)
-    await this.prisma.flagEnvironment.deleteMany({ where: { brandId } })
-    await removeFromRuleScopes(this.prisma, 'brand', brandId)
-    const brand = await this.prisma.brand.delete({ where: { id: brandId } })
+    const brand = await this.prisma.$transaction(async (tx) => {
+      await tx.flagEnvironment.deleteMany({ where: { brandId } })
+      await removeFromRuleScopes(tx, 'brand', brandId)
+      return tx.brand.delete({ where: { id: brandId } })
+    })
     await this.recordBrandChanged(brand.projectId)
   }
 

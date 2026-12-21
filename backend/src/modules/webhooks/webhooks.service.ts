@@ -104,8 +104,7 @@ export function toWebhookView(
   return {
     id: webhook.id,
     projectId: webhook.projectId,
-    url:
-      options.fullUrl === false ? maskWebhookUrl(webhook.url) : webhook.url,
+    url: options.fullUrl === false ? maskWebhookUrl(webhook.url) : webhook.url,
     description: webhook.description ?? null,
     environmentIds: webhook.environmentIds ?? [],
     enabled: webhook.enabled,
@@ -249,10 +248,24 @@ export class WebhooksService {
       if (dto.enabled && !webhook.enabled) data.consecutiveFailures = 0
     }
 
-    const updated = await this.prisma.webhook.update({
-      where: { id: webhook.id },
-      data,
-    })
+    // An empty scope means all environments. Never re-enable a webhook
+    // against a scope cleared since the controller loaded it.
+    let updated: Webhook
+    try {
+      updated = await this.prisma.webhook.update({
+        where: {
+          id: webhook.id,
+          enabled: webhook.enabled,
+          environmentIds: { equals: webhook.environmentIds },
+        },
+        data,
+      })
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'P2025') {
+        throw new ConflictException('Webhook changed. Reload and try again.')
+      }
+      throw error
+    }
     await this.audit(
       'webhook.updated',
       updated,

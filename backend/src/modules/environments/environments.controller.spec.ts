@@ -38,7 +38,9 @@ function setup(role: string | null) {
     },
     flagEnvironment: { deleteMany: jest.fn() },
     targetingRule: { findMany: jest.fn().mockResolvedValue([]) },
-    $transaction: jest.fn(async (ops: any[]) => Promise.all(ops)),
+    $transaction: jest.fn(async (ops) =>
+      typeof ops === 'function' ? ops(prisma) : Promise.all(ops)
+    ),
     organizationMember: {
       findFirst: jest
         .fn()
