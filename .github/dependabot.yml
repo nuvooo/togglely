@@ -1,7 +1,7 @@
 version: 2
 
-# Dependabot security updates run daily automatically (repo-level setting).
-# The entries below configure scheduled version updates.
+# Enable Dependabot alerts and security updates separately in GitHub settings.
+# SDK dependencies are maintained in nuvooo/togglely-sdk.
 
 updates:
   # Root package.json
@@ -70,26 +70,6 @@ updates:
       # TypeScript majors break the build; migrate manually
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
-    groups:
-      minor-patch:
-        update-types:
-          - minor
-          - patch
-      security-minor-patch:
-        applies-to: security-updates
-        update-types:
-          - minor
-          - patch
-
-  # SDK workspace (core, react, vue, svelte, vanilla)
-  - package-ecosystem: npm
-    directory: /sdk
-    schedule:
-      interval: weekly
-      day: monday
-    commit-message:
-      prefix: "chore(deps):"
-    open-pull-requests-limit: 10
     groups:
       minor-patch:
         update-types:

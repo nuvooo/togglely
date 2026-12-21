@@ -65,8 +65,7 @@ describe('AccountPage', () => {
 
   it('scrolls to the section in the hash', async () => {
     const { container } = renderAt('/account#appearance')
-    await screen.findByLabelText(/first name/i)
-    expect(scrollIntoView).toHaveBeenCalled()
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled())
     expect(
       scrollIntoView.mock.contexts[scrollIntoView.mock.contexts.length - 1]
     ).toBe(container.querySelector('#appearance'))
