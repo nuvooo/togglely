@@ -114,7 +114,7 @@ export default function CreateExperiment() {
       return t('experiments-page.form.errors.key-taken')
     }
     const e = errors[field]
-    return e ? t(`experiments-page.form.errors.${e.code}`, e.params) : undefined
+    return e ? t(`experiments-page.form.errors.${e.code}`, e.params ?? {}) : undefined
   }
 
   const update = <K extends keyof ExperimentDraft>(field: K, value: ExperimentDraft[K]) =>

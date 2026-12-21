@@ -162,7 +162,7 @@ export function FlagValueDialog({
   const handleSave = async () => {
     const result = normalizeFlagValue(flagType, value, initialValue)
     if (!result.ok) {
-      setError(t(result.error, result.params))
+      setError(t(result.error, result.params ?? {}))
       return
     }
     setSaving(true)
